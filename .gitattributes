@@ -1,0 +1,7 @@
+# Always keep Unix LF line endings on shell scripts, systemd units, and configs
+*.sh       text eol=lf
+*.service  text eol=lf
+*.template text eol=lf
+*.example  text eol=lf
+*.py       text eol=lf
+

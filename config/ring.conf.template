@@ -1,0 +1,37 @@
+# ============================================================================
+# TerraSense Central Seismic Hub — EarthScope Ringserver v4 Configuration
+# ============================================================================
+# Generated from config/ring.conf.template by scripts/install_hub.sh
+#
+# Sizing reference (RingServer v4 uses 632 bytes per 512-byte miniSEED packet):
+#   - 1 sensor (3 channels @ 100 SPS) ≈ 146 MB / day  (~440 MB for 3 days)
+#   - 1G   -> ~7 days for 1 sensor   | ~3.5 days for 2 sensors
+#   - 6G   -> ~4.1 days for 10 sensors
+#   - 10G  -> ~6.8 days for 10 sensors | ~3.4 days for 20 sensors
+# ============================================================================
+
+RingDirectory __RING_DIR__
+RingSize __RING_SIZE__
+
+ServerID "__SERVER_ID__"
+
+# Inbound DataLink TCP port (field sensors push 512-byte miniSEED packets here)
+DataLinkPort __DATALINK_PORT__
+
+# Outbound SeedLink TCP port (SeisComP, ObsPy, slinktool, USGS Swarm pull here)
+SeedLinkPort __SEEDLINK_PORT__
+
+# Internal HTTP monitoring port (used by the StationXML portal to show live streams)
+HTTPPort __RING_HTTP_PORT__
+
+# Persist memory-mapped ring buffer & stream index across restarts / VM reboots
+AutoRecovery 1
+
+# IP addresses / CIDR ranges allowed to WRITE packets via DataLink (:16000).
+# SeedLink (:18000) remains strictly read-only regardless of WriteIP.
+# NOTE: For remote sensors behind dynamic 4G / home NAT routers, keep 0.0.0.0/0
+# (or restrict via firewall / VPN subnet if sensor public IPs are fixed).
+WriteIP 127.0.0.1
+WriteIP ::1
+WriteIP __WRITE_IP_CIDR__
+

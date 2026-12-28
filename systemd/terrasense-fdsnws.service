@@ -1,0 +1,18 @@
+[Unit]
+Description=TerraSense FDSN StationXML Web Service & Portal
+After=network-online.target ringserver.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__RUN_USER__
+WorkingDirectory=__INSTALL_DIR__
+EnvironmentFile=/etc/terrasense-hub/hub.env
+ExecStart=__INSTALL_DIR__/.venv/bin/python -m uvicorn stationxml_service.app:app --host ${FDSNWS_HOST} --port ${FDSNWS_PORT}
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+

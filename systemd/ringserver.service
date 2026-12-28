@@ -1,0 +1,18 @@
+[Unit]
+Description=EarthScope Ringserver (TerraSense DataLink/SeedLink Hub)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__RUN_USER__
+WorkingDirectory=__INSTALL_DIR__
+ExecStart=__INSTALL_DIR__/bin/ringserver -v /etc/terrasense-hub/ring.conf
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+

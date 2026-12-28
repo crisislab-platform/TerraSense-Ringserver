@@ -1,0 +1,28 @@
+# Ringserver packet buffer & runtime state
+ring/
+data/
+*.state
+state.json
+
+# Local environment secrets
+hub.env
+*.env
+!config/hub.env.example
+
+# Compiled binaries / cloned upstream build tree
+build/
+ringserver-src/
+bin/
+
+# Python virtual environment & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS files
+.DS_Store
+Thumbs.db
+*.log
+
