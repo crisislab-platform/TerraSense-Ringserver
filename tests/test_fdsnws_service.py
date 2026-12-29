@@ -15,6 +15,7 @@ Run:
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
@@ -131,11 +132,16 @@ class FakeRingHTTPHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif self.path == "/streams/json":
+            now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            stale_iso = (datetime.now(timezone.utc) - timedelta(hours=1, minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
             payload = {
                 "streams": [
-                    {"id": "FDSN:CL_CVGSA_00_E_N_Z/MSEED", "end": "2026-12-28T06:00:00Z"},
-                    {"id": "FDSN:CL_CVGSA_00_E_N_N/MSEED", "end": "2026-12-28T06:00:00Z"},
-                    {"id": "FDSN:CL_CVGSA_00_E_N_E/MSEED", "end": "2026-12-28T06:00:00Z"},
+                    # Active sensor (packet just arrived)
+                    {"id": "FDSN:CL_CVGSA_00_E_N_Z/MSEED", "end": now_iso},
+                    {"id": "FDSN:CL_CVGSA_00_E_N_N/MSEED", "end": now_iso},
+                    {"id": "FDSN:CL_CVGSA_00_E_N_E/MSEED", "end": now_iso},
+                    # Powered-off sensor (buffered data from 1h 05m ago)
+                    {"id": "FDSN:CL_CP0IZ_00_E_N_Z/MSEED", "end": stale_iso},
                 ]
             }
             self.send_response(200)
@@ -301,16 +307,25 @@ def main() -> None:
             c_api, api_body, _ = _http_req(f"{base}/api/v1/stations")
             api_json = json.loads(api_body)
             cvgsa_entry = next(s for s in api_json["stations"] if s["station"] == "CVGSA")
+            cp0iz_entry = next(s for s in api_json["stations"] if s["station"] == "CP0IZ")
             check(
                 c_api == 200 and api_json["ringserver_reachable"] and cvgsa_entry["streaming_live"],
-                "live Ringserver probe marks CL.CVGSA as streaming_live=True",
+                "live Ringserver probe marks active CL.CVGSA as streaming_live=True",
+            )
+            check(
+                not cp0iz_entry["streaming_live"] and cp0iz_entry["buffered_in_ring"],
+                "stale buffered stream (1h old) marked streaming_live=False, buffered_in_ring=True",
             )
 
             c_html, html_body, _ = _http_req(f"{base}/")
             html_str = html_body.decode("utf-8")
             check(
-                c_html == 200 and "STREAMING LIVE" in html_str and "CVGSA_response.xml" in html_str,
-                "Web Portal HTML renders live stream status and StationXML download buttons",
+                c_html == 200
+                and "STREAMING LIVE" in html_str
+                and "OFFLINE" in html_str
+                and "Buffered (last data 1h" in html_str
+                and "CVGSA_response.xml" in html_str,
+                "Web Portal HTML distinguishes STREAMING LIVE vs OFFLINE (Buffered) stations",
             )
 
             # 5. Official ObsPy FDSN Client auto-discovery (WADL) + response deconvolution

@@ -105,7 +105,8 @@ class HubController:
             "fdsnws_version": FDSNWS_VERSION,
             "registered_stations": len(stations),
             "ringserver_reachable": ring["reachable"],
-            "active_stream_stations": len(ring["stations"]),
+            "active_stream_stations": ring.get("live_count", 0),
+            "buffered_stream_stations": len(ring["stations"]),
         })
 
     def handle_portal(self, base_url: str) -> tuple[int, str, bytes, dict]:
@@ -164,7 +165,10 @@ class HubController:
             live_info = live_map.get(key)
             result.append({
                 **m,
-                "streaming_live": bool(live_info),
+                "streaming_live": bool(live_info and live_info.get("is_live")),
+                "buffered_in_ring": bool(live_info),
+                "latest_packet_utc": live_info.get("latest_utc", "") if live_info else "",
+                "age_seconds": live_info.get("age_seconds") if live_info else None,
                 "live_channels": live_info.get("channels", []) if live_info else [],
             })
         return _json_resp(200, {

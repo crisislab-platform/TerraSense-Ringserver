@@ -11,6 +11,23 @@ from __future__ import annotations
 import html
 
 
+def _format_age(age_seconds: float | None) -> str:
+    if age_seconds is None:
+        return ""
+    sec = int(max(0, round(age_seconds)))
+    if sec < 60:
+        return f"{sec}s ago"
+    if sec < 3600:
+        return f"{sec // 60}m {sec % 60:02d}s ago"
+    if sec < 86400:
+        hrs = sec // 3600
+        mins = (sec % 3600) // 60
+        return f"{hrs}h {mins:02d}m ago"
+    days = sec // 86400
+    hrs = (sec % 86400) // 3600
+    return f"{days}d {hrs}h ago"
+
+
 def render_portal_html(
     stations_meta: list[dict],
     ring_status: dict,
@@ -21,8 +38,9 @@ def render_portal_html(
     live_map: dict[str, dict] = ring_status.get("stations", {})
     ring_up: bool = bool(ring_status.get("reachable", False))
     server_id: str = ring_status.get("server_id") or "EarthScope Ringserver"
+    live_count: int = sum(1 for v in live_map.values() if v.get("is_live"))
 
-    # Combine stations that have StationXML registered with any live-only streams
+    # Combine stations that have StationXML registered with any ring-buffered streams
     meta_by_key = {f"{m['network']}.{m['station']}": m for m in stations_meta}
     all_keys = sorted(set(meta_by_key.keys()) | set(live_map.keys()))
 
@@ -32,10 +50,20 @@ def render_portal_html(
         live = live_map.get(key)
         net, sta = key.split(".", 1)
 
-        if live:
-            badge = '<span class="badge badge-ok">STREAMING LIVE</span>'
+        if live and live.get("is_live"):
+            age_txt = _format_age(live.get("age_seconds"))
+            sub_txt = f"<div class='sub'>Last packet: {html.escape(age_txt)}</div>" if age_txt else ""
+            badge = f'<span class="badge badge-ok">STREAMING LIVE</span>{sub_txt}'
+        elif live:
+            age_txt = _format_age(live.get("age_seconds"))
+            sub_txt = (
+                f"<div class='sub'>Buffered (last data {html.escape(age_txt)})</div>"
+                if age_txt
+                else "<div class='sub'>Buffered in ring</div>"
+            )
+            badge = f'<span class="badge badge-warn">OFFLINE</span>{sub_txt}'
         elif ring_up:
-            badge = '<span class="badge badge-idle">XML REGISTERED</span>'
+            badge = '<span class="badge badge-idle">XML REGISTERED</span><div class="sub">No waveform packets yet</div>'
         else:
             badge = '<span class="badge badge-neutral">REGISTERED</span>'
 
@@ -154,7 +182,7 @@ def render_portal_html(
       <div class="card">
         <div class="card-label">FDSN Station Web Service (v1.1)</div>
         <div class="card-val">{esc_base}/fdsnws/station/1/query</div>
-        <div class="sub">Registered Stations: <strong>{len(stations_meta)}</strong> | Live Streams: <strong>{len(live_map)}</strong></div>
+        <div class="sub">Registered Stations: <strong>{len(stations_meta)}</strong> | Live Streams: <strong>{live_count}</strong></div>
       </div>
       <div class="card">
         <div class="card-label">Full Network Inventory (SeisComP / ObsPy)</div>
