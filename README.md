@@ -1,170 +1,121 @@
-# TerraSense-Ringserver — Central SeedLink & FDSN StationXML Hub
+# TerraSense Ringserver
 
-Central seismic data collection and distribution hub for **CrisisLab / TerraSense EEW Sensors**.  
-Designed to run identically on a **Raspberry Pi 4** (for local lab testing) or an **Ubuntu Cloud VM** (for multi-site production deployment behind a public IP / DNS domain such as `seedlink.terrasense.org.lk`).
+Central waveform and station metadata hub for the TerraSense / CrisisLab seismic network.
 
----
+This repository packages two services that run side by side:
 
-## System Architecture
+1. **EarthScope Ringserver v4** - accepts outbound miniSEED packets from field sensors over DataLink (`TCP 16000`) and serves real-time plus buffered streams to clients over SeedLink (`TCP 18000`).
+2. **FDSN StationXML Service & Web Portal** - receives automatic StationXML v1.2 uploads from field sensors and serves them publicly through the standard FDSN Station Web Service API (`/fdsnws/station/1/query`) and a browser download page.
+
+For production server setup, Nginx HTTPS configuration, and API key rotation, see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Architecture
+
+Field sensors installed behind home routers or 4G networks push data outbound to this hub. External users connect only to the hub and do not need direct network or VPN access to the sensors.
 
 ```mermaid
 flowchart LR
-    subgraph SENSORS["Field EEW Sensors (Behind Any Wi-Fi / 4G NAT)"]
-        S1["Sensor CL.CVGSA"]
-        S2["Sensor CL.CP0IZ"]
-    end
-
-    subgraph HUB["TerraSense-Ringserver Hub (Pi 4 or Cloud VM)"]
-        RS["EarthScope Ringserver v4 — DataLink :16000 | SeedLink :18000 | Multi-Day Ring Buffer"]
-        WS["TerraSense FDSN StationWS v1.1 — HTTP :8080 (/fdsnws/station/1/query & Web Portal)"]
-        RS -.->|"Live stream status (:18080)"| WS
-    end
-
-    subgraph CLIENTS["Partners & Seismic Software (No VPN Needed)"]
-        SC["SeisComP (seedlink chain + import_inv)"]
-        OB["Python ObsPy (fdsn.Client + EasySeedLinkClient)"]
-        SW["USGS Swarm / slinktool"]
-    end
-
-    S1 ==>|"1. Outbound Waveforms (TCP :16000)"| RS
-    S2 ==>|"1. Outbound Waveforms (TCP :16000)"| RS
-    S1 ==>|"2. StationXML Push (HTTP :8080)"| WS
-    S2 ==>|"2. StationXML Push (HTTP :8080)"| WS
-
-    RS ==>|"Standard SeedLink (:18000)"| SC
-    RS ==>|"Standard SeedLink (:18000)"| OB
-    RS ==>|"Standard SeedLink (:18000)"| SW
-    WS ==>|"FDSN StationXML v1.2 (:8080)"| SC
-    WS ==>|"FDSN StationXML v1.2 (:8080)"| OB
+    Sensors["Field EEW Sensors"] -- "DataLink (TCP 16000)" --> Ring["EarthScope Ringserver v4"]
+    Sensors -- "POST /api/v1/stationxml" --> FDSN["FDSN StationXML Service"]
+    Ring -. "Stream status (127.0.0.1:18080)" .-> FDSN
+    Ring -- "SeedLink (TCP 18000)" --> Clients["SeisComP / ObsPy / Swarm"]
+    FDSN -- "GET /fdsnws/station/1/query" --> Clients
 ```
 
----
+### Default Ports
 
-## Repository Structure
+| Port | Protocol | Access | Purpose |
+| :--- | :--- | :--- | :--- |
+| `16000` | TCP | Public inbound | Sensor DataLink waveform ingest |
+| `18000` | TCP | Public inbound | Client SeedLink waveform streaming (read-only) |
+| `8080` | TCP | Public or behind Nginx | FDSN StationXML service and web portal |
+| `18080` | TCP | Localhost only | Internal Ringserver status endpoint |
 
-```text
-TerraSense-Ringserver/
-├── config/
-│   ├── ring.conf.template        # EarthScope Ringserver v4 config template
-│   └── hub.env.example           # Environment template for the FDSN StationXML service
-├── stationxml_service/           # Modular FastAPI FDSN StationWS v1.1 & Web Portal
-│   ├── config.py                 # Environment settings loader
-│   ├── xml_store.py              # StationXML v1.2 validator, storage & FDSN query/merge engine
-│   ├── ringserver_probe.py       # Non-blocking Ringserver live stream health probe
-│   ├── portal.py                 # Clean HTML status & XML download portal
-│   ├── app.py                    # FastAPI routes (/fdsnws/station/1/*, /api/v1/stationxml, /)
-│   └── requirements.txt          # Python dependencies
-├── systemd/
-│   ├── ringserver.service        # Auto-start systemd unit for EarthScope Ringserver
-│   └── terrasense-fdsnws.service # Auto-start systemd unit for FDSN StationXML service
-├── scripts/
-│   ├── install_hub.sh            # One-command installer for Raspberry Pi OS & Ubuntu
-│   ├── health_check.sh           # CLI service & live stream diagnostic check
-│   └── push_stationxml.py        # Helper CLI to upload XML from a file or directly from a sensor
-└── tests/
-    └── test_fdsnws_service.py    # End-to-end test suite (including ObsPy FDSN Client verification)
-```
+## Repository Layout
 
----
+- `config/ring.conf.template` - Ringserver v4 configuration template
+- `config/hub.env.example` - Environment variables for the StationXML service
+- `stationxml_service/` - FastAPI FDSN StationWS v1.1 implementation and web portal
+- `systemd/` - Systemd unit files (`ringserver.service`, `terrasense-fdsnws.service`)
+- `scripts/install_hub.sh` - Automated build and service installer (Ubuntu / Debian)
+- `scripts/health_check.sh` - Service and active stream check
+- `scripts/push_stationxml.py` - CLI utility for manual StationXML uploads
+- `tests/test_fdsnws_service.py` - Automated unit and ObsPy integration tests
 
-## Quick Start: Manual Install & Test on Raspberry Pi 4 (or Cloud VM)
+## Quick Start (Local or Lab Test)
 
-### 1. Clone & Run the One-Command Installer
-*(Note: If you currently have an older manual `ringserver` process running in a terminal on port `16000`/`18000`, stop it with `Ctrl+C` first so the new `systemd` service can bind those ports cleanly.)*
+Clone the repository and run the installer on Ubuntu or Raspberry Pi OS:
 
 ```bash
 git clone https://github.com/crisislab-platform/TerraSense-Ringserver.git
 cd TerraSense-Ringserver
-
-# On a Pi 4 SD card (1 GB ring buffer holds ~7 days for 1 sensor / ~3.5 days for 2 sensors):
 sudo ./scripts/install_hub.sh --ring-size 1G
-
-# (For a Production Cloud VM with 10+ sensors and >= 3-7 day retention):
-# sudo ./scripts/install_hub.sh --ring-size 6G --public-host seedlink.terrasense.org.lk --enable-ufw
 ```
 
-At the end of installation, `install_hub.sh` prints:
-* Your **DataLink Ingest Address** (`<HUB_IP>:16000`)
-* Your **SeedLink Output Address** (`<HUB_IP>:18000`)
-* Your **Web Portal & FDSN URL** (`http://<HUB_IP>:8080/`)
-* Your generated **Sensor Upload API Key** (`X-API-Key`, also saved in `/etc/terrasense-hub/hub.env`)
+Check that both services are active:
 
----
-
-### 2. Point Your EEW Sensor (`v2.3.0-seedlink`+) to the Hub
-In the Sensor Web UI (**Settings → Network → DataLink Ringserver Push**) or via SSH on the sensor:
 ```bash
-sudo eew-set-datalink <HUB_IP> 16000 --backfill-hours 12
+./scripts/health_check.sh
 ```
 
----
-
-### 3. Register the Sensor's StationXML on the Hub
-Until automatic firmware push (Step 2) is flashed to the sensor, you can pull the real `StationXML` straight from your sensor on the LAN and upload it into the Hub in **one command** from the Pi 4:
+Point a sensor (`v2.4.x-seedlink` or newer) to the hub from the sensor Web UI (**Settings -> Network -> DataLink Ringserver**) or via SSH on the sensor:
 
 ```bash
-python3 scripts/push_stationxml.py --from-sensor http://<SENSOR_IP> --hub http://127.0.0.1:8080
+sudo eew-set-datalink <HUB_IP> 16000 --http-port 8080 --api-key "<STATIONXML_API_KEY>"
 ```
-*(When run on the Hub itself, `push_stationxml.py` automatically reads the `X-API-Key` from `/etc/terrasense-hub/hub.env`. From another machine, pass `--api-key <YOUR_KEY>`.)*
 
----
+Once connected, the sensor pushes both live waveforms (with up to 12 hours of local SD archive backfill) and its FDSN StationXML response file automatically.
 
-### 4. Verify Everything Is Working
+## Accessing Data as a Client
 
-1. **Run the CLI health check on the Pi 4:**
-   ```bash
-   ./scripts/health_check.sh
-   ```
-2. **Open the Web Portal in your browser:**
-   * Visit **`http://<HUB_IP>:8080/`**
-   * You will see your station (`CL.CVGSA`) marked **`STREAMING LIVE`**, its GPS coordinates, channels (`ENZ, ENN, ENE`), a **Download XML** button, and a **Download All Stations XML** button!
-3. **Test Standard FDSN Queries (ObsPy & SeisComP compatible):**
-   ```bash
-   # FDSN text summary of all stations
-   curl "http://<HUB_IP>:8080/fdsnws/station/1/query?level=station&format=text"
+### Web Portal
 
-   # Combined FDSN StationXML v1.2 with full instrument responses for SeisComP
-   curl -fLo CL_inventory.xml "http://<HUB_IP>:8080/fdsnws/station/1/query?network=CL&level=response"
-   ```
-4. **Test From Python With Official ObsPy FDSN + SeedLink Clients:**
-   ```python
-   from obspy.clients.fdsn import Client
-   from obspy.clients.seedlink.easyseedlink import create_client
+Open `http://<HUB_HOST>:8080/` (or `https://seedlink.terrasense.org.lk/` in production) to view active stations and download individual or combined StationXML files.
 
-   # Auto-discovers /fdsnws/station/1/application.wadl and downloads StationXML
-   fdsn = Client("http://<HUB_IP>:8080")
-   inv = fdsn.get_stations(network="CL", level="response")
-   print(inv)
-
-   # Stream live waveforms from Ringserver SeedLink (:18000)
-   sl = create_client("<HUB_IP>:18000", lambda tr: print(tr))
-   sl.select_stream("CL", "CVGSA", "EN?")
-   sl.run()
-   ```
-
----
-
-## Ring Buffer Sizing Reference (`--ring-size`)
-
-`RingServer v4` uses `632 bytes` per 512-byte miniSEED packet (`~146 MB / day` per 3-channel 100 SPS sensor):
-
-| Fleet Size | For >= 3 Days Retention | For ~7 Days Retention |
-|---|---|---|
-| **1–2 Sensors** (Pi 4 Test) | `1G` | `2G` |
-| **10 Sensors** | `5G`–`6G` | `10G` |
-| **25 Sensors** | `12G` | `25G` |
-
----
-
-## Useful Service Commands
+### FDSN StationXML Queries
 
 ```bash
-# Check status
-sudo systemctl status ringserver terrasense-fdsnws
+# Text summary of registered stations
+curl "http://<HUB_HOST>:8080/fdsnws/station/1/query?level=station&format=text"
 
-# Tail live logs
-sudo journalctl -u ringserver -u terrasense-fdsnws -f
+# Download full network StationXML with instrument responses
+curl -fLo CL_inventory.xml "http://<HUB_HOST>:8080/fdsnws/station/1/query?network=CL&level=response"
+```
 
-# Run automated test suite
+### SeisComP Inventory Import
+
+```bash
+seiscomp exec import_inv fdsnxml CL_inventory.xml
+seiscomp update-config inventory
+```
+
+### Python (ObsPy)
+
+```python
+from obspy.clients.fdsn import Client
+from obspy.clients.seedlink.easyseedlink import create_client
+
+fdsn = Client("http://<HUB_HOST>:8080")
+inv = fdsn.get_stations(network="CL", level="response")
+print(inv)
+
+sl = create_client("<HUB_HOST>:18000", lambda tr: print(tr))
+sl.select_stream("CL", "*", "EN?")
+sl.run()
+```
+
+## Ring Buffer Sizing
+
+Ringserver v4 uses 632 bytes per 512-byte miniSEED record (roughly 146 MB per day for one 3-channel, 100 Hz sensor).
+
+| Sensors | 3-4 Days Buffer | 7 Days Buffer |
+| :--- | :--- | :--- |
+| 1-2 sensors | `1G` | `2G` |
+| 10 sensors | `6G` | `10G` |
+| 25 sensors | `12G` | `25G` |
+
+## Running Tests
+
+```bash
 .venv/bin/python tests/test_fdsnws_service.py
 ```
