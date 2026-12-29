@@ -49,13 +49,13 @@ Clone the repository and run the installer on Ubuntu or Raspberry Pi OS:
 ```bash
 git clone https://github.com/crisislab-platform/TerraSense-Ringserver.git
 cd TerraSense-Ringserver
-sudo ./scripts/install_hub.sh --ring-size 1G
+sudo bash ./scripts/install_hub.sh --ring-size 1G
 ```
 
 Check that both services are active:
 
 ```bash
-./scripts/health_check.sh
+bash ./scripts/health_check.sh
 ```
 
 Point a sensor (`v2.4.x-seedlink` or newer) to the hub from the sensor Web UI (**Settings -> Network -> DataLink Ringserver**) or via SSH on the sensor:

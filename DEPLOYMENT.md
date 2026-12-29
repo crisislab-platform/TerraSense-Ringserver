@@ -38,7 +38,7 @@ sudo chown "$USER:$USER" /opt/TerraSense-Ringserver
 git clone https://github.com/crisislab-platform/TerraSense-Ringserver.git /opt/TerraSense-Ringserver
 cd /opt/TerraSense-Ringserver
 
-sudo ./scripts/install_hub.sh \
+sudo bash ./scripts/install_hub.sh \
   --ring-size 6G \
   --fdsnws-port 8080 \
   --public-host seedlink.terrasense.org.lk \
@@ -48,7 +48,7 @@ sudo ./scripts/install_hub.sh \
 Verify both services started:
 
 ```bash
-/opt/TerraSense-Ringserver/scripts/health_check.sh
+bash /opt/TerraSense-Ringserver/scripts/health_check.sh
 sudo systemctl status ringserver.service terrasense-fdsnws.service --no-pager
 ```
 
