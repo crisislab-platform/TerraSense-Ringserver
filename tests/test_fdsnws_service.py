@@ -321,11 +321,11 @@ def main() -> None:
             html_str = html_body.decode("utf-8")
             check(
                 c_html == 200
-                and "STREAMING LIVE" in html_str
-                and "OFFLINE" in html_str
+                and ">Online<" in html_str
+                and ">Offline<" in html_str
                 and "Buffered (last data 1h" in html_str
                 and "CVGSA_response.xml" in html_str,
-                "Web Portal HTML distinguishes STREAMING LIVE vs OFFLINE (Buffered) stations",
+                "Web Portal HTML distinguishes Online vs Offline (Buffered) stations",
             )
 
             # 5. Official ObsPy FDSN Client auto-discovery (WADL) + response deconvolution

@@ -93,13 +93,16 @@ seiscomp update-config inventory
 
 ```python
 from obspy.clients.fdsn import Client
-from obspy.clients.seedlink.easyseedlink import create_client
+from obspy.clients.seedlink.easyseedlink import EasySeedLinkClient
 
 fdsn = Client("http://<HUB_HOST>:8080")
 inv = fdsn.get_stations(network="CL", level="response")
 print(inv)
 
-sl = create_client("<HUB_HOST>:18000", lambda tr: print(tr))
+sl = EasySeedLinkClient("<HUB_HOST>:18000", autoconnect=False)
+sl.conn.timeout = 20
+sl.on_data = lambda tr: print(tr)
+sl.connect()
 sl.select_stream("CL", "*", "EN?")
 sl.run()
 ```
