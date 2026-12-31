@@ -21,8 +21,16 @@ DataLinkPort __DATALINK_PORT__
 # Outbound SeedLink TCP port (SeisComP, ObsPy, slinktool, USGS Swarm pull here)
 SeedLinkPort __SEEDLINK_PORT__
 
-# Internal HTTP monitoring port (used by the StationXML portal to show live streams)
+# Internal HTTP monitoring port (used locally by the StationXML portal to check streams;
+# never open port 18080 in external firewalls)
 HTTPPort __RING_HTTP_PORT__
+
+# Cap concurrent SeedLink connections per external client IP (WriteIP sensors are exempt)
+MaxClientsPerIP 20
+
+# Restrict privileged server/connection diagnostics to localhost only
+TrustedIP 127.0.0.1
+TrustedIP ::1
 
 # Persist memory-mapped ring buffer & stream index across restarts / VM reboots
 AutoRecovery 1

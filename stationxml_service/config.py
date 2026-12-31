@@ -12,6 +12,7 @@ class HubSettings:
     port: int = 8080
     storage_dir: str = "./data/stationxml"
     api_key: str = ""
+    admin_key: str = ""
     public_seedlink_host: str = "seedlink.terrasense.org.lk"
     public_seedlink_port: int = 18000
     ringserver_http_url: str = "http://127.0.0.1:18080"
@@ -25,6 +26,7 @@ class HubSettings:
             port=int(os.environ.get("FDSNWS_PORT", "8080")),
             storage_dir=os.environ.get("STATIONXML_STORAGE_DIR", "./data/stationxml"),
             api_key=os.environ.get("STATIONXML_API_KEY", "").strip(),
+            admin_key=os.environ.get("STATIONXML_ADMIN_KEY", "").strip(),
             public_seedlink_host=os.environ.get("PUBLIC_SEEDLINK_HOST", "seedlink.terrasense.org.lk").strip(),
             public_seedlink_port=int(os.environ.get("PUBLIC_SEEDLINK_PORT", "18000")),
             ringserver_http_url=os.environ.get("RINGSERVER_HTTP_URL", "http://127.0.0.1:18080").strip().rstrip("/"),

@@ -118,13 +118,19 @@ echo "[4/6] Writing configuration files to ${CONFIG_DIR}..."
 mkdir -p "${CONFIG_DIR}" "${RING_DIR}" "${XML_DIR}"
 chown -R "${RUN_USER}:${RUN_USER}" "${DATA_DIR}"
 
-# Preserve existing API key on re-installs unless --api-key was explicitly provided
-if [ -z "$API_KEY" ] && [ -f "${CONFIG_DIR}/hub.env" ]; then
-    EXISTING_KEY="$(grep -E '^STATIONXML_API_KEY=' "${CONFIG_DIR}/hub.env" | head -n1 | cut -d'=' -f2- || true)"
-    API_KEY="${EXISTING_KEY}"
+# Preserve existing API and Admin keys on re-installs
+ADMIN_KEY=""
+if [ -f "${CONFIG_DIR}/hub.env" ]; then
+    if [ -z "$API_KEY" ]; then
+        API_KEY="$(grep -E '^STATIONXML_API_KEY=' "${CONFIG_DIR}/hub.env" | head -n1 | cut -d'=' -f2- || true)"
+    fi
+    ADMIN_KEY="$(grep -E '^STATIONXML_ADMIN_KEY=' "${CONFIG_DIR}/hub.env" | head -n1 | cut -d'=' -f2- || true)"
 fi
 if [ -z "$API_KEY" ]; then
     API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+fi
+if [ -z "$ADMIN_KEY" ]; then
+    ADMIN_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(28))')"
 fi
 
 # Render ring.conf from template
@@ -143,6 +149,7 @@ FDSNWS_HOST=0.0.0.0
 FDSNWS_PORT=${FDSNWS_PORT}
 STATIONXML_STORAGE_DIR=${XML_DIR}
 STATIONXML_API_KEY=${API_KEY}
+STATIONXML_ADMIN_KEY=${ADMIN_KEY}
 PUBLIC_SEEDLINK_HOST=${PUBLIC_HOST}
 PUBLIC_SEEDLINK_PORT=${SEEDLINK_PORT}
 RINGSERVER_HTTP_URL=http://127.0.0.1:${RING_HTTP_PORT}

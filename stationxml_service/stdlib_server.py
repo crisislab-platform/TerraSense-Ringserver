@@ -15,7 +15,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import urllib.parse
 
 from .config import HubSettings
-from .controller import HubController
+from .controller import HubController, _json_resp
+from .xml_store import MAX_XML_BYTES
 
 
 def make_stdlib_server(settings: HubSettings | None = None) -> ThreadingHTTPServer:
@@ -67,9 +68,18 @@ def make_stdlib_server(settings: HubSettings | None = None) -> ThreadingHTTPServ
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path.rstrip("/")
             if path == "/api/v1/stationxml":
-                length = int(self.headers.get("Content-Length", "0"))
-                body = self.rfile.read(length) if length > 0 else b""
                 api_key = self.headers.get("X-API-Key", "")
+                if not ctrl.check_api_key(api_key):
+                    return self._send(_json_resp(401, {"detail": "Invalid or missing X-API-Key header"}))
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    return self._send(_json_resp(400, {"detail": "Invalid Content-Length header"}))
+                if length < 0 or length > MAX_XML_BYTES:
+                    return self._send(
+                        _json_resp(413, {"detail": f"StationXML exceeds {MAX_XML_BYTES} bytes limit"})
+                    )
+                body = self.rfile.read(length) if length > 0 else b""
                 return self._send(ctrl.handle_upload_stationxml(body, api_key))
             self.send_response(404)
             self.end_headers()

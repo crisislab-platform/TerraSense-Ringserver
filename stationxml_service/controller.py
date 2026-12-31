@@ -97,6 +97,22 @@ class HubController:
             return False
         return hmac.compare_digest(provided_key.strip(), self.cfg.api_key)
 
+    def check_admin_key(self, provided_key: str) -> tuple[bool, int, str]:
+        """
+        Separate server-only authorization for destructive DELETE calls so the
+        sensor enrolment/upload key embedded in firmware `.deb` packages cannot
+        delete stations.
+        """
+        if not self.cfg.admin_key:
+            return (
+                False,
+                403,
+                "Station deletion requires STATIONXML_ADMIN_KEY on the server",
+            )
+        if not provided_key or not hmac.compare_digest(provided_key.strip(), self.cfg.admin_key):
+            return (False, 401, "Invalid or missing admin X-API-Key header")
+        return (True, 200, "")
+
     def handle_healthz(self) -> tuple[int, str, bytes, dict]:
         stations = self.store.list_stations()
         ring = probe_ringserver_streams(self.cfg.ringserver_http_url)
@@ -145,8 +161,9 @@ class HubController:
 
     def handle_delete_stationxml(self, network: str, station: str,
                                  api_key: str) -> tuple[int, str, bytes, dict]:
-        if not self.check_api_key(api_key):
-            return _json_resp(401, {"detail": "Invalid or missing X-API-Key header"})
+        allowed, code, reason = self.check_admin_key(api_key)
+        if not allowed:
+            return _json_resp(code, {"detail": reason})
         if not self.store.delete_station(network, station):
             return _json_resp(404, {"detail": f"Station {network}.{station} not found"})
         return _json_resp(200, {

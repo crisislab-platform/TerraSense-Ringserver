@@ -10,7 +10,8 @@ from __future__ import annotations
 from fastapi import FastAPI, Header, Request, Response
 
 from .config import HubSettings
-from .controller import FDSNWS_VERSION, HubController
+from .controller import FDSNWS_VERSION, HubController, _json_resp
+from .xml_store import MAX_XML_BYTES
 
 
 def _to_fastapi_response(result: tuple[int, str, bytes, dict]) -> Response:
@@ -42,8 +43,27 @@ def create_app(settings: HubSettings | None = None) -> FastAPI:
 
     @app.post("/api/v1/stationxml")
     async def upload_stationxml(request: Request, x_api_key: str = Header(default="")):
-        body = await request.body()
-        return _to_fastapi_response(ctrl.handle_upload_stationxml(body, x_api_key))
+        # Gate authentication and Content-Length BEFORE reading request body into RAM
+        if not ctrl.check_api_key(x_api_key):
+            return _to_fastapi_response(_json_resp(401, {"detail": "Invalid or missing X-API-Key header"}))
+        cl_hdr = request.headers.get("content-length")
+        if cl_hdr is not None:
+            try:
+                if int(cl_hdr) > MAX_XML_BYTES:
+                    return _to_fastapi_response(
+                        _json_resp(413, {"detail": f"StationXML exceeds {MAX_XML_BYTES} bytes limit"})
+                    )
+            except ValueError:
+                return _to_fastapi_response(_json_resp(400, {"detail": "Invalid Content-Length header"}))
+
+        chunks = bytearray()
+        async for chunk in request.stream():
+            chunks.extend(chunk)
+            if len(chunks) > MAX_XML_BYTES:
+                return _to_fastapi_response(
+                    _json_resp(413, {"detail": f"StationXML exceeds {MAX_XML_BYTES} bytes limit"})
+                )
+        return _to_fastapi_response(ctrl.handle_upload_stationxml(bytes(chunks), x_api_key))
 
     @app.delete("/api/v1/stationxml/{network}/{station}")
     def delete_stationxml(network: str, station: str, x_api_key: str = Header(default="")):

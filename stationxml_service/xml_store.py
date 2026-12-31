@@ -273,7 +273,16 @@ class StationXMLStore:
                     )
 
                     meta = self._extract_station_meta(net_el, sta_copy, now_iso)
-                    self._atomic_write_bytes(self._xml_path(net_code, sta_code), canonical_bytes)
+                    xml_path = self._xml_path(net_code, sta_code)
+                    if os.path.isfile(xml_path):
+                        try:
+                            with open(xml_path, "rb") as prev_f:
+                                prev_bytes = prev_f.read()
+                            if prev_bytes and prev_bytes != canonical_bytes:
+                                self._atomic_write_bytes(f"{xml_path}.prev", prev_bytes)
+                        except OSError:
+                            pass
+                    self._atomic_write_bytes(xml_path, canonical_bytes)
                     self._atomic_write_bytes(
                         self._meta_path(net_code, sta_code),
                         json.dumps(meta, indent=2).encode("utf-8"),
@@ -286,8 +295,9 @@ class StationXMLStore:
         net = network.strip().upper()
         sta = station.strip().upper()
         removed = False
+        xml_p = self._xml_path(net, sta)
         with self._lock:
-            for p in (self._xml_path(net, sta), self._meta_path(net, sta)):
+            for p in (xml_p, f"{xml_p}.prev", self._meta_path(net, sta)):
                 if os.path.isfile(p):
                     os.remove(p)
                     removed = True

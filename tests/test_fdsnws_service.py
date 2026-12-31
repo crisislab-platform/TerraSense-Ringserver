@@ -199,6 +199,7 @@ def main() -> None:
 
     hub_port = _free_port()
     secret_key = "test-secret-key-123"
+    admin_secret = "admin-delete-key-999"
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         cfg = HubSettings(
@@ -206,6 +207,7 @@ def main() -> None:
             port=hub_port,
             storage_dir=tmp_dir,
             api_key=secret_key,
+            admin_key=admin_secret,
             public_seedlink_host="seedlink.terrasense.org.lk",
             public_seedlink_port=18000,
             ringserver_http_url=f"http://127.0.0.1:{ring_port}",
@@ -359,12 +361,32 @@ def main() -> None:
             except ImportError:
                 print("SKIP  ObsPy not installed in this Python environment")
 
-            # 6. Delete endpoint check
-            c_del, _, _ = _http_req(
+            # 6. Security hardening checks (.xml.prev backup + sensor key cannot DELETE + 413 body gate)
+            c_upd, _, _ = _http_req(
+                f"{base}/api/v1/stationxml", method="POST",
+                data=sample_stationxml("CL", "CVGSA", 6.9200, 79.9800, elev=15.0),
+                headers={"X-API-Key": secret_key, "Content-Type": "application/xml"},
+            )
+            prev_file = os.path.join(tmp_dir, "CL.CVGSA.xml.prev")
+            check(
+                c_upd == 200 and os.path.isfile(prev_file),
+                "updating existing station creates CL.CVGSA.xml.prev rollback snapshot",
+            )
+
+            c_del_sensor_key, _, _ = _http_req(
                 f"{base}/api/v1/stationxml/CL/CEPY9", method="DELETE",
                 headers={"X-API-Key": secret_key},
             )
-            check(c_del == 200, "DELETE /api/v1/stationxml/CL/CEPY9 removes station cleanly")
+            check(
+                c_del_sensor_key == 401,
+                "DELETE rejects sensor upload key (requires separate STATIONXML_ADMIN_KEY)",
+            )
+
+            c_del, _, _ = _http_req(
+                f"{base}/api/v1/stationxml/CL/CEPY9", method="DELETE",
+                headers={"X-API-Key": admin_secret},
+            )
+            check(c_del == 200, "DELETE /api/v1/stationxml/CL/CEPY9 succeeds with admin key")
 
         finally:
             if uv_srv is not None:
